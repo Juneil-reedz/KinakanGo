@@ -11,7 +11,11 @@ function reloadForNewVersion() {
   const last = Number(sessionStorage.getItem('kkg_chunk_reload') || 0);
   if (Date.now() - last < 15000) return false;
   sessionStorage.setItem('kkg_chunk_reload', String(Date.now()));
-  window.location.reload();
+  // The browser may still hold the old index.html for a few minutes: load the
+  // app from a fresh address, then come back to this page (see public/404.html)
+  const base = import.meta.env.BASE_URL;
+  sessionStorage.setItem('spa_redirect', window.location.pathname + window.location.search + window.location.hash);
+  window.location.replace(`${base}?v=${Date.now()}`);
   return true;
 }
 window.addEventListener('vite:preloadError', (e) => { if (reloadForNewVersion()) e.preventDefault(); });
@@ -22,7 +26,17 @@ class ErrorBoundary extends Component {
   componentDidCatch(error) { if (isStaleChunk(error)) reloadForNewVersion(); }
   render() {
     if (this.state.error) {
-      if (isStaleChunk(this.state.error)) return null;
+      if (isStaleChunk(this.state.error)) {
+        return (
+          <div style={{ padding: '2rem', textAlign: 'center', color: '#f5e6d3', background: '#14100d', minHeight: '100vh' }}>
+            <p>KinakanGO was just updated.</p>
+            <button onClick={() => { sessionStorage.removeItem('kkg_chunk_reload'); reloadForNewVersion(); }}
+              style={{ marginTop: '1rem', padding: '.6rem 1.2rem', borderRadius: '.75rem', background: '#f59e0b', color: '#fff', border: 0 }}>
+              Load the new version
+            </button>
+          </div>
+        );
+      }
       return (
         <div style={{ padding: '2rem', fontFamily: 'monospace', background: '#fff', color: '#c00' }}>
           <h2>App crashed</h2>
