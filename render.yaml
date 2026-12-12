@@ -27,3 +27,7 @@ services:
       # Must be a verified Brevo sender (Senders, Domains & Dedicated IPs → Senders)
       - key: BREVO_SENDER_EMAIL
         sync: false
+      # Message queue (BullMQ): internal URL of a Render Key Value instance
+      # (Key Value → Connect → Internal). Leave unset to run background jobs inline.
+      - key: REDIS_URL
+        sync: false

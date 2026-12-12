@@ -4,6 +4,7 @@ require('dotenv').config();
 require('dns').setDefaultResultOrder('ipv4first');
 const app  = require('./src/app');
 const pool = require('./src/config/db');
+const queue = require('./src/queue');
 
 const PORT = process.env.PORT || 4000;
 
@@ -17,8 +18,18 @@ async function start() {
     process.exit(1);
   }
 
-  app.listen(PORT, () => {
+  // Background worker for the message queue (inline mode without REDIS_URL)
+  queue.start();
+
+  const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+  });
+
+  // Render sends SIGTERM before a restart: let running jobs finish first
+  process.on('SIGTERM', async () => {
+    server.close();
+    await queue.stop();
+    process.exit(0);
   });
 }
 

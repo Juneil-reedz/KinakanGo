@@ -337,23 +337,7 @@ pool.query(`
     ON restaurants ((regexp_replace(lower(name), '[^a-z0-9]', '', 'g')))
 `).catch(err => console.warn('restaurants unique name index warning (duplicate names already exist?):', err.message));
 
-const authRoutes   = require('./routes/auth');
-const userRoutes   = require('./routes/users');
-const restaurantRoutes = require('./routes/restaurants');
-const orderRoutes  = require('./routes/orders');
-const appRoutes    = require('./routes/applications');
-const issueRoutes  = require('./routes/issues');
-const storeCreditRoutes = require('./routes/storeCredit');
-const promoRoutes  = require('./routes/promos');
-const menuRoutes    = require('./routes/menu');
-const upgradeRoutes = require('./routes/upgrades');
-const riderRoutes   = require('./routes/riders');
-const favoriteRoutes = require('./routes/favorites');
-const messageRoutes = require('./routes/messages');
-const imageRoutes   = require('./routes/images');
-const addressRoutes = require('./routes/addresses');
-const notificationRoutes = require('./routes/notifications');
-const riderPayRoutes = require('./routes/riderPay');
+const gateway = require('./gateway');
 
 const app = express();
 
@@ -377,25 +361,15 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // email tells whether order codes and password resets can be sent
-app.get('/health', (_req, res) => res.json({ status: 'ok', email: isEmailConfigured() ? 'configured' : 'missing' }));
+app.get('/health', (_req, res) => res.json({
+  status: 'ok',
+  email: isEmailConfigured() ? 'configured' : 'missing',
+  queue: require('./queue').status().mode,
+}));
 
-app.use('/api/auth',         authRoutes);
-app.use('/api/users',        userRoutes);
-app.use('/api/restaurants',  restaurantRoutes);
-app.use('/api/orders',       orderRoutes);
-app.use('/api/applications', appRoutes);
-app.use('/api/issues',       issueRoutes);
-app.use('/api/store-credit', storeCreditRoutes);
-app.use('/api/promos',       promoRoutes);
-app.use('/api/menu',         menuRoutes);
-app.use('/api/upgrades',     upgradeRoutes);
-app.use('/api/riders',       riderRoutes);
-app.use('/api/favorites',    favoriteRoutes);
-app.use('/api/messages',     messageRoutes);
-app.use('/api/images',       imageRoutes);
-app.use('/api/addresses',    addressRoutes);
-app.use('/api/notifications', notificationRoutes);
-app.use('/api/rider-pay',    riderPayRoutes);
+// Every /api request goes through the API gateway (src/gateway): request id,
+// identity from the JWT, rate limit, access rule per service, then routing
+app.use('/api', gateway);
 
 // Global error handler
 app.use((err, _req, res, _next) => {

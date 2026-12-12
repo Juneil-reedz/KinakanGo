@@ -1,17 +1,16 @@
-const jwt = require('jsonwebtoken');
+const { readIdentity } = require('../gateway/identity');
 
+// Guards used inside the services. The API gateway (src/gateway) has already
+// read the token for each request, so this only checks its answer; requests
+// that reach a router without the gateway (tests, scripts) are checked here.
 function authenticate(req, res, next) {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Missing token' });
+  if (req.user === undefined && req.authError === undefined) {
+    const { user, error } = readIdentity(req);
+    req.user = user;
+    req.authError = error;
   }
-  const token = header.slice(7);
-  try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid or expired token' });
-  }
+  if (!req.user) return res.status(401).json({ error: req.authError || 'Missing token' });
+  next();
 }
 
 function requireRole(...roles) {

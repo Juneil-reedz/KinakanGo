@@ -5,6 +5,7 @@ const pool = require('../config/db');
 const { firstImageError } = require('../utils/image');
 const { sendEmail, emailErrorMessage } = require('../utils/email');
 const { notify } = require('../utils/notify');
+const { enqueue } = require('../queue');
 const storeCredit = require('../utils/storeCredit');
 const { refundCancelledOrder } = require('../utils/cancelRefund');
 const { recordDelivery } = require('../utils/riderPay');
@@ -384,8 +385,9 @@ async function placeOrder(req, res) {
     await client.query('COMMIT');
     res.status(201).json({ id: orderId, orderId, total, creditUsed, amountDue });
 
-    // Email the customer a receipt as proof of the order (never blocks the order)
-    sendOrderReceipt(orderId).catch(err => console.error('receipt email failed:', err.message));
+    // Email the customer a receipt as proof of the order: a background job on
+    // the message queue, retried if Brevo fails (never blocks the order)
+    enqueue('email.order-receipt', { orderId });
 
     // After responding: tell the customer and the restaurant
     const { rows: rest } = await pool.query('SELECT owner_id, name FROM restaurants WHERE id = $1', [restaurantId]);
