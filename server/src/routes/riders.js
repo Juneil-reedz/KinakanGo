@@ -230,22 +230,9 @@ router.patch('/availability', requireApprovedRider, async (req, res) => {
   }
 });
 
-// Update rider's live GPS coordinates (called every ~10 s from the rider app)
-router.patch('/location', requireApprovedRider, async (req, res) => {
-  const { lat, lng } = req.body;
-  if (lat == null || lng == null) return res.status(400).json({ error: 'lat and lng required' });
-  try {
-    await pool.query(
-      `UPDATE rider_profiles
-       SET current_lat = $1, current_lng = $2, location_updated_at = NOW()
-       WHERE user_id = $3`,
-      [lat, lng, req.user.id]
-    );
-    res.json({ ok: true });
-  } catch (err) {
-    console.error('location update error:', err);
-    res.status(500).json({ error: 'Failed to update location' });
-  }
-});
+// Rider's live GPS position (sent every few seconds from the rider app).
+// The Tracking Engine (src/tracking) checks it, saves it, and answers with the
+// distance and ETA for the order the rider is on.
+router.patch('/location', requireApprovedRider, require('./tracking').receiveFix);
 
 module.exports = router;

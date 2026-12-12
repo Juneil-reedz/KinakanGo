@@ -2,6 +2,7 @@ const pool = require('../config/db');
 const { restaurantNameTaken, nameTakenMessage } = require('../utils/restaurantName');
 const { firstImageError, unlessOwn } = require('../utils/image');
 const { imageUrlSql, resolveImageUrls } = require('../routes/images');
+const searchEngine = require('../search');
 
 async function list(req, res) {
   const { search, cuisine, isOpen, includeClosed, sortBy } = req.query;
@@ -12,12 +13,19 @@ async function list(req, res) {
     rating:      'rating DESC, review_count DESC',
     deliveryFee: 'delivery_fee ASC, rating DESC',
   };
-  const orderBy = ORDER[sortBy] || 'rating DESC';
   const where  = ['is_approved = true'];
   const params = [];
   let   idx    = 1;
 
-  if (search)  { where.push(`(name ILIKE $${idx} OR cuisine ILIKE $${idx} OR description ILIKE $${idx})`); params.push(`%${search}%`); idx++; }
+  // Search: the search engine (src/search) picks and ranks the matching stores
+  let ranked = null;
+  if (search && String(search).trim()) {
+    const found = await searchEngine.findIds('restaurants', search, 200);
+    res.set('X-Search-Engine', found.engine);
+    ranked = `$${idx}::int[]`;
+    where.push(`id = ANY(${ranked})`); params.push(found.ids); idx++;
+  }
+  const orderBy = ORDER[sortBy] || (ranked ? `array_position(${ranked}, id)` : 'rating DESC');
   if (cuisine) { where.push(`cuisine = $${idx++}`);     params.push(cuisine); }
   if (isOpen !== undefined) {
     where.push(`is_open = $${idx++}`);

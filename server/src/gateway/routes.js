@@ -26,5 +26,7 @@ module.exports = [
   { path: '/images',        service: 'images',        access: 'public', router: require('../routes/images'), limit: false },
   { path: '/addresses',     service: 'addresses',     access: 'user',   router: require('../routes/addresses') },
   { path: '/notifications', service: 'notifications', access: 'user',   router: require('../routes/notifications') },
+  { path: '/tracking',      service: 'tracking',      access: 'user',   router: require('../routes/tracking') },
+  { path: '/search',        service: 'search',        access: 'public', router: require('../routes/search') },
   { path: '/rider-pay',     service: 'rider-pay',     access: 'user',   router: require('../routes/riderPay') },
 ];

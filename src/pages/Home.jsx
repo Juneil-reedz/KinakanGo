@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { getFeaturedRestaurants, getAllMenuItems, promosApi } from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useFavorites } from '../context/FavoritesContext';
+import SearchSuggest from '../components/SearchSuggest';
 import { Heart, Star, Plus, ChevronRight, Flame, Zap, UtensilsCrossed, Utensils, Hamburger, Pizza, Fish, Drumstick, CupSoda, Croissant, Shrimp, Search, SlidersHorizontal } from 'lucide-react';
 import { foodRating } from '../utils/foodRating';
 
@@ -57,6 +58,7 @@ export default function Home() {
   const [promo, setPromo]           = useState(0);
   const [activePromos, setActivePromos] = useState([]);
   const [search, setSearch]           = useState('');
+  const [suggestOpen, setSuggestOpen] = useState(false);
   const [restaurants, setRestaurants] = useState([]);
   const [popularItems, setPopularItems] = useState([]);
   const [loading, setLoading]       = useState(true);
@@ -167,9 +169,12 @@ export default function Home() {
         onSubmit={e => { e.preventDefault(); const q = search.trim(); navigate(q ? `/restaurants?search=${encodeURIComponent(q)}` : '/restaurants'); }}>
         <div className="flex-1 relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-forest-300" aria-hidden="true" />
-          <input value={search} onChange={e => setSearch(e.target.value)} type="search"
+          <input value={search} onChange={e => { setSearch(e.target.value); setSuggestOpen(true); }} type="search"
+            onFocus={() => setSuggestOpen(true)} onBlur={() => setSuggestOpen(false)}
+            onKeyDown={e => { if (e.key === 'Escape') setSuggestOpen(false); }}
             placeholder="Search food or restaurants…" aria-label="Search food or restaurants"
             className="w-full input-glass pl-11 pr-4 py-3 text-sm rounded-2xl" />
+          <SearchSuggest query={search} open={suggestOpen} onPick={() => setSuggestOpen(false)} />
         </div>
         <button type="button" onClick={() => navigate('/restaurants')} aria-label="Filters"
           className="w-12 h-12 glass rounded-2xl flex items-center justify-center text-forest-100 flex-shrink-0">

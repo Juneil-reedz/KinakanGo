@@ -8,7 +8,8 @@
 //   4. looks the path up in the route table (routes.js) and enforces that
 //      service's access rule: public, signed-in only, or certain roles only
 //   5. routes the request to the service, or answers 404 for an unknown path
-// GET /api/gateway/status lists the services and the message queue's state.
+// GET /api/gateway/status lists the services and the state of the message
+// queue, the Tracking Engine and the search engine.
 const crypto = require('crypto');
 const router = require('express').Router();
 const routes = require('./routes');
@@ -49,6 +50,8 @@ router.get('/gateway/status', (_req, res) => {
       service, path: `/api${path}`, access: Array.isArray(access) ? `roles: ${access.join(', ')}` : access,
     })),
     queue: queue.status(),
+    tracking: require('../tracking').status(),
+    search: require('../search').status(),
   });
 });
 

@@ -103,8 +103,10 @@ export default function RiderDelivery() {
   const [delivering,    setDelivering]    = useState(false);
   const [deliveryProof, setDeliveryProof] = useState('');
 
+  const [trk,           setTrk]           = useState(null);   // distance + ETA from the Tracking Engine
+
   const watchIdRef  = useRef(null);
-  const sendRef     = useRef(null);
+  const fixRef      = useRef(null);   // newest GPS fix, sent on the next tick
 
   // ── Fetch real order data ──────────────────────────────────────────────────
   useEffect(() => {
@@ -112,6 +114,9 @@ export default function RiderDelivery() {
       try {
         const data = await riderRequest(`/orders/${orderId}`);
         setOrder(data);
+        // Reopening the page after pickup continues where the rider was
+        if (data.status === 'picked_up') setStep('heading_to_customer');
+        else if (data.status === 'delivered') setStep('delivered');
         // Geocode addresses in background
         if (data.restaurant_address) geocode(data.restaurant_address).then(setRestPos);
         if (data.delivery_address)   geocode(data.delivery_address).then(setCustPos);
@@ -123,27 +128,32 @@ export default function RiderDelivery() {
     })();
   }, [orderId]);
 
-  // ── GPS watch — send to backend every 10 s ─────────────────────────────────
+  // ── GPS → Tracking Engine ──────────────────────────────────────────────────
+  // The newest fix goes to the server every 5 s (and at once for the first
+  // one). The engine answers with the distance and ETA shown on this page.
+  const sendFix = () => {
+    const fix = fixRef.current;
+    if (!fix) return;
+    riderRequest('/riders/location', { method: 'PATCH', body: JSON.stringify(fix) })
+      .then(r => { if (r?.tracking) setTrk(r.tracking); })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     if (!navigator.geolocation) return;
     watchIdRef.current = navigator.geolocation.watchPosition(
-      ({ coords }) => setRiderPos({ lat: coords.latitude, lng: coords.longitude }),
+      ({ coords }) => {
+        const first = !fixRef.current;
+        fixRef.current = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
+        setRiderPos({ lat: coords.latitude, lng: coords.longitude });
+        if (first) sendFix();
+      },
       () => {},
       { enableHighAccuracy: true, maximumAge: 5000 }
     );
-    return () => navigator.geolocation.clearWatch(watchIdRef.current);
+    const t = setInterval(sendFix, 5000);
+    return () => { navigator.geolocation.clearWatch(watchIdRef.current); clearInterval(t); };
   }, []);
-
-  useEffect(() => {
-    if (!riderPos) return;
-    // Send location immediately, then every 10 s
-    const push = () => riderRequest('/riders/location', {
-      method: 'PATCH', body: JSON.stringify({ lat: riderPos.lat, lng: riderPos.lng }),
-    }).catch(() => {});
-    push();
-    sendRef.current = setInterval(push, 10000);
-    return () => clearInterval(sendRef.current);
-  }, [riderPos]);
 
   // ── Deliver action ─────────────────────────────────────────────────────────
   const markDelivered = async () => {
@@ -243,6 +253,23 @@ export default function RiderDelivery() {
           {riderPos ? `GPS active — sharing your location with customer` : 'Waiting for GPS signal…'}
         </p>
       </div>
+
+      {/* Distance and ETA from the Tracking Engine */}
+      {trk && trk.distance_m != null && !isDone && (
+        <div className="glass rounded-2xl px-4 py-3 flex items-center gap-3">
+          <Navigation className="w-5 h-5 text-ember-400 flex-shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-white text-sm font-semibold leading-tight">
+              {trk.arriving ? 'You’re almost there'
+                : `${trk.distance_m < 1000 ? `${trk.distance_m} m` : `${(trk.distance_m / 1000).toFixed(1)} km`} to ${trk.target === 'restaurant' ? (order?.restaurant_name || 'the restaurant') : 'the customer'}`}
+            </p>
+            <p className="text-forest-200/50 text-xs mt-0.5">
+              About {trk.eta_minutes} min at {Math.round(trk.speed_kmh)} km/h
+              {trk.eta_customer_minutes != null && trk.target === 'restaurant' && ` · customer in about ${trk.eta_customer_minutes} min`}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Step indicator */}
       <div className="glass rounded-2xl p-4">

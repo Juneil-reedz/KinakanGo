@@ -31,3 +31,16 @@ services:
       # (Key Value → Connect → Internal). Leave unset to run background jobs inline.
       - key: REDIS_URL
         sync: false
+      # Search engine (optional). Set ONE of these; with neither, search runs
+      # in PostgreSQL. See TRACKING_AND_SEARCH.md.
+      # Meilisearch: its address and master key
+      - key: MEILISEARCH_URL
+        sync: false
+      - key: MEILISEARCH_KEY
+        sync: false
+      # Elasticsearch / OpenSearch: address (may include user:password@) and
+      # an API key if the host gives one
+      - key: ELASTICSEARCH_URL
+        sync: false
+      - key: ELASTICSEARCH_API_KEY
+        sync: false

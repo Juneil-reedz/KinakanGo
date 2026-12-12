@@ -14,27 +14,17 @@ router.patch('/:id/rider-response',  ctrl.riderResponse);
 router.post('/:id/review',           requireRole('customer'), ctrl.submitReview);
 router.post('/:id/receipt',          ctrl.emailReceipt);
 
-// Return the assigned rider's current GPS location for a given order.
-// Customers and restaurant owners poll this while the order is in transit.
+// The assigned rider's position for an order, with distance and ETA from the
+// Tracking Engine. Kept for older pages; new ones use /api/tracking/orders/:id.
 router.get('/:id/rider-location', async (req, res) => {
-  const pool = require('../config/db');
+  const tracking = require('../tracking');
   try {
-    const { rows } = await pool.query(
-      `SELECT rp.current_lat AS lat, rp.current_lng AS lng, rp.location_updated_at AS updated_at,
-              u.name AS rider_name,
-              o.customer_id, o.rider_id, r.owner_id AS restaurant_owner_id
-       FROM orders o
-       JOIN restaurants r ON r.id = o.restaurant_id
-       JOIN rider_profiles rp ON rp.user_id = o.rider_id
-       JOIN users u ON u.id = o.rider_id
-       WHERE o.id = $1`,
-      [req.params.id]
-    );
-    if (!rows.length || rows[0].lat == null || !ctrl.canAccessOrder(req.user, rows[0])) {
+    const snap = await tracking.snapshot(parseInt(req.params.id) || 0);
+    if (!snap || !snap.rider || !ctrl.canAccessOrder(req.user, snap.access)) {
       return res.status(404).json({ error: 'Location not available yet' });
     }
-    const { lat, lng, updated_at, rider_name } = rows[0];
-    res.json({ lat, lng, updated_at, rider_name });
+    const { lat, lng, updated_at } = snap.rider;
+    res.json({ lat, lng, updated_at, distance_m: snap.distance_m, eta_minutes: snap.eta_minutes, eta_at: snap.eta_at });
   } catch (err) {
     console.error('rider-location error:', err);
     res.status(500).json({ error: 'Failed to get rider location' });

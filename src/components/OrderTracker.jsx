@@ -57,6 +57,8 @@ const km = (a, b) => {
   return 2 * R * Math.asin(Math.sqrt(h));
 };
 const fmtKm = (d) => d == null ? null : d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km`;
+const fmtMin = (m) => m == null ? null : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+const fmtAgo = (s) => s < 90 ? 'a minute ago' : s < 3600 ? `${Math.round(s / 60)} min ago` : 'over an hour ago';
 
 // Map markers are plain shapes (no circle behind them), each with a white outline
 const SHAPES = {
@@ -135,6 +137,8 @@ export default function OrderTracker({ order, onClose }) {
   const [rest, setRest]   = useState(null);
   const [home, setHome]   = useState(null);
   const [rider, setRider] = useState(null);
+  // Live view from the server's Tracking Engine: positions, road distance, ETA
+  const [trk, setTrk]     = useState(null);
 
   const status = order.status;
   const cancelled = ['cancelled', 'refunded'].includes(status);
@@ -146,21 +150,29 @@ export default function OrderTracker({ order, onClose }) {
   useEffect(() => {
     if (!showMap) return;
     let live = true;
-    geocode(order.restaurant_address).then(l => live && setRest(l));
-    geocode(order.delivery_address).then(l => live && setHome(l));
+    // A first guess from the address; the Tracking Engine's places replace it
+    geocode(order.restaurant_address).then(l => live && l && setRest(p => p || l));
+    geocode(order.delivery_address).then(l => live && l && setHome(p => p || l));
     return () => { live = false; };
   }, [showMap, order.restaurant_address, order.delivery_address]);
 
   useEffect(() => {
-    if (!riderStage) { setRider(null); return; }
+    if (!showMap) { setRider(null); setTrk(null); return; }
     let live = true;
-    const pull = () => request(`/orders/${order.id}/rider-location`)
-      .then(l => { if (live && l?.lat != null) setRider({ lat: Number(l.lat), lng: Number(l.lng) }); })
+    const pull = () => request(`/tracking/orders/${order.id}`)
+      .then(t => {
+        if (!live || !t) return;
+        setTrk(t);
+        setRider(riderStage && t.rider ? { lat: Number(t.rider.lat), lng: Number(t.rider.lng) } : null);
+        // The engine's places win over the browser's own guess from the address
+        if (t.restaurant) setRest({ lat: t.restaurant.lat, lng: t.restaurant.lng });
+        if (t.customer) setHome({ lat: t.customer.lat, lng: t.customer.lng });
+      })
       .catch(() => {});
     pull();
     const t = setInterval(() => { if (document.visibilityState === 'visible') pull(); }, RIDER_LIVE_MS);
     return () => { live = false; clearInterval(t); };
-  }, [riderStage, order.id]);
+  }, [showMap, riderStage, order.id]);
 
   // Esc closes; the page behind doesn't scroll
   useEffect(() => {
@@ -174,25 +186,43 @@ export default function OrderTracker({ order, onClose }) {
   const restName  = order.restaurant_name?.split(' ').slice(0, 2).join(' ') || 'Restaurant';
   const riderName = order.rider_name?.split(' ')[0] || 'Rider';
 
-  // What the map shows at each stage, and the line between
+  // What the map shows at each stage, and the line between. Distances and
+  // times come from the Tracking Engine (road distance, the rider's speed);
+  // until it answers, the straight-line distance is shown.
+  const engineKm = trk?.distance_m != null ? trk.distance_m / 1000 : null;
+  const engineMin = trk?.eta_minutes;
+  const withTime = (text, min) => (min ? `${text} · about ${fmtMin(min)}` : text);
   let points = [], line = null, distLabel = null;
   if (onWay) {
     points = [rider && { ...rider, kind: 'rider' }, home && { ...home, kind: 'home' }].filter(Boolean);
-    if (rider && home) { line = [rider, home]; distLabel = `Rider is ${fmtKm(km(rider, home))} from you`; }
-    else if (home) distLabel = 'Waiting for the rider’s location…';
+    if (rider && home) {
+      line = [rider, home];
+      distLabel = trk?.arriving ? 'Your rider is arriving now'
+        : withTime(`Rider is ${fmtKm(engineKm ?? km(rider, home))} from you`, engineMin);
+    } else if (home) distLabel = 'Waiting for the rider’s location…';
   } else if (riderStage) {
     points = [rider && { ...rider, kind: 'rider' }, rest && { ...rest, kind: 'rest' }, home && { ...home, kind: 'home', faint: true }].filter(Boolean);
-    if (rider && rest) { line = [rider, rest]; distLabel = `Rider is ${fmtKm(km(rider, rest))} from ${restName}`; }
-    else distLabel = 'Rider is heading to the restaurant';
+    if (rider && rest) {
+      line = [rider, rest];
+      distLabel = withTime(`Rider is ${fmtKm(engineKm ?? km(rider, rest))} from ${restName}`, engineMin);
+    } else distLabel = 'Rider is heading to the restaurant';
   } else if (cooking) {
     points = [rest && { ...rest, kind: 'rest' }, home && { ...home, kind: 'home' }].filter(Boolean);
-    if (rest && home) { line = [rest, home]; distLabel = `${restName} is ${fmtKm(km(rest, home))} from your home`; }
+    if (rest && home) {
+      line = [rest, home];
+      const trip = trk?.trip;
+      distLabel = withTime(`${restName} is ${fmtKm(trip ? trip.distance_m / 1000 : km(rest, home))} from your home`, trip?.minutes);
+    }
   }
+  // The road the rider has taken so far on this order
+  const trail = riderStage && trk?.trail?.length > 1 ? trk.trail : null;
+  const riderStale = riderStage && trk?.rider?.stale;
 
   const step = stepOf(status);
   const [title, desc, StageIcon] = STAGE_TEXT[status] || STAGE_TEXT.pending;
-  const eta = order.estimated_delivery && !cancelled && status !== 'delivered'
-    ? new Date(order.estimated_delivery).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })
+  const etaWhen = trk?.eta_at || order.estimated_delivery;
+  const eta = etaWhen && !cancelled && status !== 'delivered'
+    ? new Date(etaWhen).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })
     : null;
   const darkTiles = !document.documentElement.classList.contains('light-nav');
 
@@ -224,6 +254,8 @@ export default function OrderTracker({ order, onClose }) {
               <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} maxZoom={19}
                 className={darkTiles ? 'trk-tiles-dark' : ''} />
               <Fit points={points} />
+              {trail && <Polyline positions={trail.map(p => [p.lat, p.lng])}
+                pathOptions={{ color: '#f7931e', weight: 4, opacity: 0.55, lineCap: 'round', lineJoin: 'round' }} />}
               {line && <Polyline positions={line.map(p => [p.lat, p.lng])}
                 pathOptions={{ color: darkTiles ? '#fba94c' : '#2a211b', weight: 3, dashArray: '2 9', lineCap: 'round' }} />}
               {points.map(p => (
@@ -246,7 +278,9 @@ export default function OrderTracker({ order, onClose }) {
               <div className="absolute left-4 right-4 bottom-10 z-[500] trk-chip flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-ember-400 flex-shrink-0" />
                 <span className="text-xs font-semibold truncate">{distLabel}</span>
-                {riderStage && rider && <span className="ml-auto flex items-center gap-1 text-[11px] text-rose-400 flex-shrink-0"><span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />Live</span>}
+                {riderStage && rider && (riderStale
+                  ? <span className="ml-auto text-[11px] opacity-60 flex-shrink-0">Seen {fmtAgo(trk.rider.age_s)}</span>
+                  : <span className="ml-auto flex items-center gap-1 text-[11px] text-rose-400 flex-shrink-0"><span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />Live</span>)}
               </div>
             )}
           </div>

@@ -1,6 +1,7 @@
 const pool = require('../config/db');
 const { firstImageError, unlessOwn } = require('../utils/image');
 const { cutOutFood } = require('../utils/foodCutout');
+const searchEngine = require('../search');
 
 async function listAll(req, res) {
   const { category, search, sortBy } = req.query;
@@ -11,15 +12,20 @@ async function listAll(req, res) {
 
   // Category chips use plural ids ("burgers"); match "Burger", "Burgers", "Beef Burgers"...
   if (category) { where.push(`c.name ILIKE $${idx++}`); params.push(`%${String(category).replace(/e?s$/i, '')}%`); }
-  if (search) {
-    where.push(`(m.name ILIKE $${idx} OR m.description ILIKE $${idx} OR c.name ILIKE $${idx} OR r.name ILIKE $${idx})`);
-    params.push(`%${String(search).trim()}%`); idx++;
+  // Search: the search engine (src/search) picks and ranks the matching foods;
+  // "Recommended" keeps its order, other sorts reorder them
+  let ranked = null;
+  if (search && String(search).trim()) {
+    const found = await searchEngine.findIds('menu_items', search, 200);
+    res.set('X-Search-Engine', found.engine);
+    ranked = `$${idx}::int[]`;
+    where.push(`m.id = ANY(${ranked})`); params.push(found.ids); idx++;
   }
   const ORDER = {
     rating: 'm.avg_rating DESC, m.rating_count DESC, m.id DESC',
     price:  'm.price ASC, m.id DESC',
   };
-  const orderBy = ORDER[sortBy] || 'r.rating DESC, m.id DESC';
+  const orderBy = ORDER[sortBy] || (ranked ? `array_position(${ranked}, m.id)` : 'r.rating DESC, m.id DESC');
 
   const { rows } = await pool.query(
     `SELECT m.id, m.name, m.description, m.price, m.image_url,

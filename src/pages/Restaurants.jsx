@@ -2,7 +2,7 @@ import StoreCard from '../components/StoreCard';
 import { useState, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { getRestaurants, getAllMenuItems } from '../services/api';
+import { getRestaurants, getAllMenuItems, request } from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useFavorites } from '../context/FavoritesContext';
 import Loader from '../components/Loader';
@@ -50,6 +50,7 @@ export default function Restaurants() {
   const [sortBy, setSortBy]               = useState('recommended');
   const [viewMode, setViewMode]           = useState('food');
   const [justAdded, setJustAdded]         = useState(null); // id of the item showing a ✓
+  const [matchStores, setMatchStores]     = useState([]);   // stores matching the search, in the food view
 
   // Searching from the top bar while already here changes ?search= : follow it
   const urlSearch = searchParams.get('search') || '';
@@ -76,8 +77,13 @@ export default function Restaurants() {
         limit: 100,
       };
       if (viewMode === 'food') {
-        const res = await getAllMenuItems(filters);
+        const q = searchQuery.trim();
+        const [res, both] = await Promise.all([
+          getAllMenuItems(filters),
+          q ? request(`/search?${new URLSearchParams({ q, limit: '6' })}`).catch(() => null) : null,
+        ]);
         setFoodItems(Array.isArray(res) ? res : res?.data || []);
+        setMatchStores(both?.restaurants || []);
       } else {
         const res = await getRestaurants(filters);
         setRestaurants(Array.isArray(res) ? res : res?.data || []);
@@ -171,6 +177,26 @@ export default function Restaurants() {
 
       {/* Loading */}
       {loading && <Loader size="lg" />}
+
+      {/* Stores whose name or cuisine matches the search */}
+      {!loading && viewMode === 'food' && searchQuery.trim() && matchStores.length > 0 && (
+        <section aria-label="Matching stores">
+          <p className="text-forest-200/60 text-xs font-semibold mb-2 px-1">Stores</p>
+          <div className="flex gap-2.5 overflow-x-auto scrollbar-hide pb-1">
+            {matchStores.map(r => (
+              <button key={r.id} onClick={() => navigate(`/restaurant/${r.id}`)}
+                className="glass rounded-2xl px-4 py-2.5 flex items-center gap-2 flex-shrink-0 text-left">
+                <Store className="w-4 h-4 text-ember-400 flex-shrink-0" aria-hidden="true" />
+                <span>
+                  <span className="block text-white text-sm font-semibold leading-tight">{r.name}</span>
+                  {r.cuisine && <span className="block text-forest-200/50 text-[11px] leading-tight">{r.cuisine}</span>}
+                </span>
+                <ChevronRight className="w-4 h-4 text-forest-200/40" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Food: staggered columns of floating cards with a round photo */}
       {!loading && viewMode === 'food' && (
