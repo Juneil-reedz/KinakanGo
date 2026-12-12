@@ -10,6 +10,7 @@ const storeCredit = require('../utils/storeCredit');
 const { refundCancelledOrder } = require('../utils/cancelRefund');
 const { recordDelivery } = require('../utils/riderPay');
 const { outsideBongao } = require('../utils/serviceArea');
+const { devicePin } = require('../utils/devicePin');
 
 // Who may set which order status (admins may set any)
 const RESTAURANT_STATUSES = ['accepted', 'preparing', 'ready', 'cancelled'];
@@ -381,12 +382,14 @@ async function placeOrder(req, res) {
     const { rows: orderRows } = await client.query(
       `INSERT INTO orders
          (customer_id, restaurant_id, status, delivery_address, special_instructions,
-          subtotal, delivery_fee, tax, total, payment_method, proof_image, credit_used, payment_status)
-       VALUES ($1,$2,'pending',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+          subtotal, delivery_fee, tax, total, payment_method, proof_image, credit_used, payment_status,
+          delivery_lat, delivery_lng)
+       VALUES ($1,$2,'pending',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
       [customerId, restaurantId, deliveryAddress, specialInstructions || null,
        subtotal, deliveryFee, tax, total, paymentMethod || 'cash',
        paymentMethod === 'gcash' && amountDue > 0 ? proofImage : null,
-       creditUsed, amountDue > 0 ? 'pending' : 'paid']
+       creditUsed, amountDue > 0 ? 'pending' : 'paid',
+       ...(devicePin(req.body.deliveryLat, req.body.deliveryLng) || [null, null])]
     );
     const orderId = orderRows[0].id;
     if (creditUsed > 0) {

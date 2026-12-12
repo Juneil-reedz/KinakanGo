@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useRestaurant } from '../context/RestaurantContext';
+import { inBongaoArea } from '../hooks/useDeviceLocation';
 import { useNotification } from '../context/NotificationContext';
-import { LayoutDashboard, ShoppingBag, UtensilsCrossed, BarChart3, Settings, ChevronLeft, ChevronRight, Store, Home, LogOut, MessageSquare, ToggleLeft, ToggleRight, AlertTriangle, Wallet, Menu, X } from 'lucide-react';
+import { LayoutDashboard, ShoppingBag, UtensilsCrossed, BarChart3, Settings, ChevronLeft, ChevronRight, Store, Home, LogOut, MessageSquare, ToggleLeft, ToggleRight, AlertTriangle, Wallet, Menu, X, MapPin } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import NotificationBell from './NotificationBell';
 
@@ -29,6 +30,27 @@ export default function RestaurantLayout({ children }) {
   useEffect(() => {
     if (!isLoading && !restaurant) navigate('/owner/login', { replace: true });
   }, [restaurant, isLoading, navigate]);
+
+  // A restaurant with no map pin gets a reminder to allow location from
+  // inside the shop, so riders and customers see it on the map. It isn't
+  // saved silently, because the owner may be somewhere else right now.
+  const needsPin = !!restaurant && (restaurant.lat == null || restaurant.lng == null);
+  const [pinning, setPinning] = useState(false);
+  const pinHere = () => {
+    if (!navigator.geolocation) { addNotification('This device has no GPS.', 'error'); return; }
+    setPinning(true);
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      const p = { lat: coords.latitude, lng: coords.longitude };
+      if (!inBongaoArea(p)) { setPinning(false); addNotification('You seem to be outside Bongao. Set the pin while you are at the restaurant.', 'error'); return; }
+      updateRestaurant({ lat: p.lat, lng: p.lng })
+        .then(() => addNotification('Restaurant location saved', 'success'))
+        .catch(err => addNotification(err.message || 'Could not save the location', 'error'))
+        .finally(() => setPinning(false));
+    }, (err) => {
+      setPinning(false);
+      addNotification(err?.code === 1 ? 'Location is blocked. Allow location for KinakanGo in your browser settings.' : 'Can’t get your location right now.', 'error');
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  };
 
   const isActive = (p) => location.pathname === p;
   // Close the phone drawer whenever the page changes
@@ -178,7 +200,15 @@ export default function RestaurantLayout({ children }) {
             </div>
           </div>
         </header>
-        <main className="flex-1 p-4 pb-24 xl:p-6 xl:pb-6 overflow-auto"><div key={location.pathname} className="page-enter">{children}</div></main>
+        <main className="flex-1 p-4 pb-24 xl:p-6 xl:pb-6 overflow-auto">{needsPin && (
+            <div className="glass-orange rounded-2xl px-4 py-3 mb-4 flex items-center gap-3">
+              <MapPin className="w-4 h-4 text-ember-300 flex-shrink-0" />
+              <p className="flex-1 text-white text-xs">Pin your restaurant on the map. Stand inside the shop, then allow location.</p>
+              <button onClick={pinHere} disabled={pinning} className="btn-glow-orange text-white text-xs font-semibold px-3 py-2 rounded-xl flex-shrink-0 disabled:opacity-60">
+                {pinning ? 'Locating…' : 'Use my location'}
+              </button>
+            </div>
+          )}<div key={location.pathname} className="page-enter">{children}</div></main>
 
         {/* Phone bottom bar */}
         <nav aria-label="Main" className="xl:hidden fixed bottom-0 left-0 right-0 z-30 glass-dark bottom-nav px-2 py-2 grid grid-cols-5 gap-1"

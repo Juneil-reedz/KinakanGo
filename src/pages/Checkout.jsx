@@ -9,6 +9,7 @@ import useGoBack from '../hooks/useGoBack';
 import useCartTotals from '../hooks/useCartTotals';
 import { fileToImage } from '../utils/image';
 import { outsideBongao } from '../utils/serviceArea';
+import useDeviceLocation, { inBongaoArea } from '../hooks/useDeviceLocation';
 
 function pickImage(onPick) {
   const input = document.createElement('input');
@@ -28,6 +29,9 @@ export default function Checkout() {
   const { cartItems, restaurantId, clearCart } = useCart();
   const { user } = useAuth();
   const { addNotification } = useNotification();
+  // Pin the home on the rider's map with the phone's own location
+  const deviceLoc = useDeviceLocation({ auto: true });
+  const pinInBongao = deviceLoc.pos && inBongaoArea(deviceLoc.pos);
   const { restaurant: restaurantInfo, food: subtotal, discount, deliveryFee, tax, total, credit, promoCode, promoError } = useCartTotals();
   // Store credit at this restaurant pays part (or all) of the order
   const [useCredit, setUseCredit] = useState(true);
@@ -160,6 +164,8 @@ export default function Checkout() {
         useCredit: creditUsed > 0,
         contactInfo: { name: form.fullName, email: form.email, phone: form.phone },
         verificationCode,
+        deliveryLat: pinInBongao ? deviceLoc.pos.lat : null,
+        deliveryLng: pinInBongao ? deviceLoc.pos.lng : null,
       };
       const order = await createOrder(orderData);
       setVerify(null);
@@ -296,6 +302,19 @@ export default function Checkout() {
                   </div>
                   {errors.address && <p className="text-red-400 text-xs mt-1">{errors.address}</p>}
                   <p className="text-forest-200/50 text-xs mt-1">We deliver within the Municipality of Bongao, Tawi-Tawi only.</p>
+                  <div className={`mt-2 rounded-xl px-3 py-2 flex items-start gap-2 text-xs ${deviceLoc.state === 'ok' ? 'glass-green text-forest-300' : 'glass text-forest-200/70'}`}>
+                    <MapPin className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
+                    <span className="flex-1">
+                      {deviceLoc.state === 'ok'
+                        ? (pinInBongao ? 'Your location is pinned, so the rider can find you.' : 'You seem to be outside Bongao right now, so the rider will use the address above.')
+                        : deviceLoc.message || 'Allow location so the rider sees exactly where you are.'}
+                    </span>
+                    {deviceLoc.state !== 'ok' && deviceLoc.state !== 'asking' && (
+                      <button type="button" onClick={deviceLoc.ask} className="text-ember-400 font-semibold flex-shrink-0">
+                        {deviceLoc.state === 'idle' ? 'Allow' : 'Try again'}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-forest-200/60 text-xs mb-1">Apt / Unit (optional)</label>

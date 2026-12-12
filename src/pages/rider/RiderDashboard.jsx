@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useRider } from '../../context/RiderContext';
 import { useNotification } from '../../context/NotificationContext';
 import { riderRequest } from '../../context/RiderContext';
+import useDeviceLocation from '../../hooks/useDeviceLocation';
 import {
   Banknote, Package, Bike, Clock, MapPin, ChevronRight, Store,
   Check, X, TrendingUp, Wifi, WifiOff
@@ -34,6 +35,17 @@ export default function RiderDashboard() {
     todayDeliveries: 0,
   });
   const pollRef = useRef(null);
+
+  // While online, share the phone's location so the map and ETA start from
+  // where the rider really is (the delivery page then follows it live)
+  const deviceLoc = useDeviceLocation({ auto: true });
+  useEffect(() => {
+    if (!available || !deviceLoc.pos) return;
+    const send = () => riderRequest('/riders/location', { method: 'PATCH', body: JSON.stringify(deviceLoc.pos) }).catch(() => {});
+    send();
+    const t = setInterval(() => { deviceLoc.ask(); }, 30000);
+    return () => clearInterval(t);
+  }, [available, deviceLoc.pos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // On mount: upsert rider_profiles row so auto-assign can find this rider
   useEffect(() => {
@@ -161,6 +173,15 @@ export default function RiderDashboard() {
             : <><WifiOff className="w-3.5 h-3.5" /> Offline</>}
         </button>
       </div>
+
+      {/* Location: riders need it on for the live map */}
+      {(deviceLoc.state === 'denied' || deviceLoc.state === 'unavailable') && (
+        <div className="glass rounded-xl px-4 py-2.5 flex items-center gap-2 text-xs text-ember-300">
+          <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+          <span className="flex-1">{deviceLoc.message}</span>
+          <button onClick={deviceLoc.ask} className="font-semibold text-ember-400 flex-shrink-0">Try again</button>
+        </div>
+      )}
 
       <div className="lg:hidden glass rounded-2xl p-1 grid grid-cols-2 gap-1">
         {[{ key: 'overview', label: 'Overview' }, { key: 'orders', label: `Deliveries (${orders.length})` }].map(tab => (

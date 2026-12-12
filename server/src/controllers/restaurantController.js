@@ -1,3 +1,4 @@
+const { devicePin } = require('../utils/devicePin');
 const pool = require('../config/db');
 const { restaurantNameTaken, nameTakenMessage } = require('../utils/restaurantName');
 const { firstImageError, unlessOwn } = require('../utils/image');
@@ -81,6 +82,11 @@ async function update(req, res) {
     }
   }
   const { name, description, address, cuisine, deliveryFee, minOrder, isOpen, gcashNumber, gcashName } = req.body;
+  // The shop's map pin, from the owner's device ("Allow location")
+  const pin = devicePin(req.body.lat, req.body.lng);
+  if ((req.body.lat != null || req.body.lng != null) && !pin) {
+    return res.status(400).json({ error: 'That location is outside Bongao, Tawi-Tawi. Set the pin while you are at the restaurant.' });
+  }
   const imageUrl = unlessOwn(req.body.imageUrl), coverUrl = unlessOwn(req.body.coverUrl);
   const badImage = firstImageError({ Logo: imageUrl, 'Cover photo': coverUrl });
   if (badImage) return res.status(400).json({ error: badImage });
@@ -104,12 +110,14 @@ async function update(req, res) {
        min_order    = COALESCE($8,  min_order),
        is_open      = COALESCE($9,  is_open),
        gcash_number = COALESCE($10, gcash_number),
-       gcash_name   = COALESCE($11, gcash_name)
+       gcash_name   = COALESCE($11, gcash_name),
+       lat          = COALESCE($13, lat),
+       lng          = COALESCE($14, lng)
      WHERE id = $12 RETURNING *`,
     [name ?? null, description ?? null, address ?? null, cuisine ?? null,
      imageUrl ?? null, coverUrl ?? null, deliveryFee ?? null, minOrder ?? null, isOpen ?? null,
      gcashNumber ?? null, gcashName ?? null,
-     req.params.id]
+     req.params.id, ...(pin || [null, null])]
   );
   res.json(rows[0] || { message: 'Updated' });
 }

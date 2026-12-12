@@ -3,6 +3,7 @@ import { useRestaurant } from '../../context/RestaurantContext';
 import { useNotification } from '../../context/NotificationContext';
 import { Store, MapPin, Smartphone, Save, ImagePlus, ToggleLeft, ToggleRight } from 'lucide-react';
 import { fileToImage } from '../../utils/image';
+import useDeviceLocation, { inBongaoArea } from '../../hooks/useDeviceLocation';
 
 function pickImage(onPick) {
   const input = document.createElement('input');
@@ -20,6 +21,25 @@ export default function RestaurantSettings() {
   const { restaurant, updateRestaurant } = useRestaurant();
   const { addNotification } = useNotification();
   const [saving, setSaving] = useState(false);
+  const deviceLoc = useDeviceLocation();
+  const [pinning, setPinning] = useState(false);
+  const hasPin = restaurant?.lat != null && restaurant?.lng != null;
+
+  // Save the phone's location as the restaurant's map pin
+  const pinHere = async () => {
+    setPinning(true);
+    try {
+      const p = await deviceLoc.ask();
+      if (!p) return;
+      if (!inBongaoArea(p)) { addNotification('You seem to be outside Bongao. Set the pin while you are at the restaurant.', 'error'); return; }
+      await updateRestaurant({ lat: p.lat, lng: p.lng });
+      addNotification('Restaurant location saved', 'success');
+    } catch (err) {
+      addNotification(err.message || 'Could not save the location', 'error');
+    } finally {
+      setPinning(false);
+    }
+  };
   const [form, setForm] = useState({
     name:         '',
     description:  '',
@@ -171,6 +191,25 @@ export default function RestaurantSettings() {
                 : <ToggleLeft  className="w-10 h-10 text-forest-200/30" />}
             </button>
           </div>
+        </div>
+
+        {/* Map pin */}
+        <div className="glass rounded-2xl p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-forest-300/60" />
+            <p className="text-white font-semibold">Restaurant Location</p>
+          </div>
+          <p className="text-forest-200/50 text-xs -mt-1">
+            {hasPin
+              ? 'Your restaurant is pinned on the map. Riders and customers see it there.'
+              : 'Stand inside your restaurant and allow location, so riders find you on the map.'}
+          </p>
+          {deviceLoc.message && deviceLoc.state !== 'asking' && <p className="text-red-300 text-xs">{deviceLoc.message}</p>}
+          <button type="button" onClick={pinHere} disabled={pinning}
+            className="w-full glass-green text-forest-200 text-sm font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 disabled:opacity-60">
+            <MapPin className="w-4 h-4" />
+            {pinning ? 'Getting your location…' : hasPin ? 'Update pin to my current location' : 'Use my current location'}
+          </button>
         </div>
 
         {/* Delivery & orders */}
