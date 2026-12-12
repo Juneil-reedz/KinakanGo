@@ -14,6 +14,12 @@ async function requireRestaurantOwner(req, res, next) {
   next();
 }
 
+// A non-numeric id (e.g. "undefined") gets a 400 instead of a database error
+router.param('id', (req, res, next, id) => {
+  if (!/^\d+$/.test(id)) return res.status(400).json({ error: 'Invalid restaurant id' });
+  next();
+});
+
 // Public
 router.get('/', ctrl.list);
 

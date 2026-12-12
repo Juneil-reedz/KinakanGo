@@ -4,6 +4,11 @@ const cors         = require('cors');
 const helmet       = require('helmet');
 const morgan       = require('morgan');
 const pool         = require('./config/db');
+const { isEmailConfigured } = require('./utils/email');
+
+if (!isEmailConfigured()) {
+  console.warn('Email is not configured (BREVO_API_KEY / BREVO_SENDER_EMAIL): order codes and password resets will fail');
+}
 
 pool.query(`
   ALTER TABLE users
@@ -371,7 +376,8 @@ app.use(morgan('dev'));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+// email tells whether order codes and password resets can be sent
+app.get('/health', (_req, res) => res.json({ status: 'ok', email: isEmailConfigured() ? 'configured' : 'missing' }));
 
 app.use('/api/auth',         authRoutes);
 app.use('/api/users',        userRoutes);

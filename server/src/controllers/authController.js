@@ -2,7 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt    = require('jsonwebtoken');
 const crypto = require('crypto');
 const pool   = require('../config/db');
-const { sendEmail } = require('../utils/email');
+const { sendEmail, emailErrorMessage } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { isApprovedRider } = require('../utils/riders');
 const { imageUrlSql, resolveImageUrls } = require('../routes/images');
@@ -163,20 +163,26 @@ async function forgotPassword(req, res) {
     [user.id, otp, expires]
   );
 
-  await sendEmail({
-    to: email,
-    subject: 'Your KinakanGo password reset code',
-    html: `
-      <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
-        <h2 style="color:#1a1a1a">Reset your password</h2>
-        <p>Hi ${user.name},</p>
-        <p>Your password reset code is:</p>
-        <p style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#e8540a;margin:16px 0">${otp}</p>
-        <p>This code expires in <strong>10 minutes</strong>.</p>
-        <p style="color:#666;font-size:13px">If you didn't request this, you can safely ignore this email.</p>
-      </div>
-    `,
-  });
+  try {
+    await sendEmail({
+      to: email,
+      subject: 'Your KinakanGo password reset code',
+      html: `
+        <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px">
+          <h2 style="color:#1a1a1a">Reset your password</h2>
+          <p>Hi ${user.name},</p>
+          <p>Your password reset code is:</p>
+          <p style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#e8540a;margin:16px 0">${otp}</p>
+          <p>This code expires in <strong>10 minutes</strong>.</p>
+          <p style="color:#666;font-size:13px">If you didn't request this, you can safely ignore this email.</p>
+        </div>
+      `,
+    });
+  } catch (err) {
+    console.error('password reset email failed:', err.message);
+    await pool.query('DELETE FROM password_reset_tokens WHERE user_id = $1 AND used = false', [user.id]);
+    return res.status(503).json({ error: emailErrorMessage(err, 'your reset code'), code: err.code || 'EMAIL_SEND_FAILED' });
+  }
 
   res.json({ message: 'If that email exists, a code was sent.' });
 }

@@ -43,7 +43,7 @@ async function list(req, res) {
 
 async function getOne(req, res) {
   const { rows } = await pool.query(
-    `SELECT r.*, u.name AS owner_name, u.email AS owner_email
+    `SELECT r.*, u.name AS owner_name
      FROM restaurants r JOIN users u ON r.owner_id = u.id
      WHERE r.id = $1`,
     [req.params.id]

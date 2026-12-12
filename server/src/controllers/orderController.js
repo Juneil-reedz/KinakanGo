@@ -3,7 +3,7 @@ const { APPROVED_RIDER_SQL, isApprovedRider, claimWaitingOrder } = require('../u
 const crypto = require('crypto');
 const pool = require('../config/db');
 const { firstImageError } = require('../utils/image');
-const { sendEmail } = require('../utils/email');
+const { sendEmail, emailErrorMessage } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const storeCredit = require('../utils/storeCredit');
 const { refundCancelledOrder } = require('../utils/cancelRefund');
@@ -205,7 +205,7 @@ async function requestOrderCode(req, res) {
   } catch (err) {
     console.error('order code email failed:', err.message);
     await pool.query('DELETE FROM order_verifications WHERE id = $1', [inserted[0].id]);
-    return res.status(503).json({ error: "Couldn't send the verification email. Please try again in a moment." });
+    return res.status(503).json({ error: emailErrorMessage(err, 'your order code'), code: err.code || 'EMAIL_SEND_FAILED' });
   }
 
   res.json({ sentTo: maskEmail(user.email), expiresInMinutes: ORDER_CODE_TTL_MS / 60000, resendAfter: ORDER_CODE_RESEND_MS / 1000 });
@@ -768,7 +768,7 @@ async function emailReceipt(req, res) {
     await sendOrderReceipt(req.params.id);
   } catch (err) {
     console.error('receipt email failed:', err.message);
-    return res.status(503).json({ error: "Couldn't send the receipt email. Please try again later." });
+    return res.status(503).json({ error: emailErrorMessage(err, 'your receipt'), code: err.code || 'EMAIL_SEND_FAILED' });
   }
   lastReceiptSent.set(key, Date.now());
   const { rows: u } = await pool.query('SELECT email FROM users WHERE id = $1', [req.user.id]);

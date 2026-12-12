@@ -60,7 +60,23 @@ function brandEmail(inner) {
   </table></body></html>`;
 }
 
+const isEmailConfigured = () => Boolean(process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL);
+
+// What to tell the person when an email couldn't be sent. Missing or rejected
+// email settings are a server setup problem, so trying again won't help.
+function emailErrorMessage(err, what = 'the email') {
+  return err?.code === 'EMAIL_NOT_CONFIGURED'
+    ? `We can't send ${what} right now because email isn't set up on our server yet. Please contact KinakanGo support.`
+    : `We couldn't send ${what}. Please try again in a moment.`;
+}
+
 async function sendEmail(msg) {
+  if (!isEmailConfigured()) {
+    throw Object.assign(
+      new Error('Email is not configured: set BREVO_API_KEY and BREVO_SENDER_EMAIL'),
+      { code: 'EMAIL_NOT_CONFIGURED' }
+    );
+  }
   msg = { ...msg, html: brandEmail(msg.html) };
   for (let i = 1; ; i++) {
     try {
@@ -68,6 +84,8 @@ async function sendEmail(msg) {
     } catch (err) {
       // 4xx (bad key, bad address...) won't fix itself; anything else is worth another try
       const retryable = !err.status || err.status === 429 || err.status >= 500;
+      // Brevo refusing the key or sender (401/403) means the settings are wrong
+      if (err.status === 401 || err.status === 403) err.code = 'EMAIL_NOT_CONFIGURED';
       if (!retryable || i >= TRIES) throw err;
       console.warn(`email try ${i} failed, trying again:`, err.message);
       await wait(600 * i);
@@ -75,4 +93,4 @@ async function sendEmail(msg) {
   }
 }
 
-module.exports = { sendEmail, brandEmail };
+module.exports = { sendEmail, brandEmail, isEmailConfigured, emailErrorMessage };
