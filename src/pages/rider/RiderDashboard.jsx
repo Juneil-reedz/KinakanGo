@@ -296,7 +296,7 @@ export default function RiderDashboard() {
                 </div>
 
                 <div className="flex items-center gap-3 mb-3 text-xs text-forest-200/50">
-                  <span className="flex items-center gap-1"><Package className="w-3 h-3" />{items.length || '?'} items</span>
+                  <span className="flex items-center gap-1"><Package className="w-3 h-3" />{(() => { const n = items.length ? items.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0) : Number(order.item_count) || 0; return `${n} item${n === 1 ? '' : 's'}`; })()}</span>
                   <span className="flex items-center gap-1">
                     <Bike className="w-3 h-3" />
                     {order._view === 'assigned' ? 'Awaiting your response' : 'In progress'}

@@ -145,7 +145,9 @@ export default function FoodDetail() {
 
   const total = foodItem.price * quantity;
 
+  const soldOut = foodItem?.is_available === false;
   const handleAdd = () => {
+    if (soldOut) return;
     const restaurantInfo = typeof foodItem.restaurant === 'string'
       ? { id: foodItem.restaurant_id || foodItem.restaurant, name: foodItem.restaurant }
       : {
@@ -302,6 +304,9 @@ export default function FoodDetail() {
           <p className="text-forest-200/55 text-xs font-semibold uppercase tracking-wide">Total</p>
           <p className="text-white font-heading font-extrabold text-3xl leading-tight"><span className="text-ember-500 text-lg mr-0.5">₱</span>{total.toFixed(2)}</p>
         </div>
+        {soldOut ? (
+          <span className="text-sm font-semibold text-red-300 bg-red-500/15 border border-red-500/30 rounded-full px-4 py-2 flex-shrink-0">Sold out</span>
+        ) : (
         <button onClick={handleAdd} aria-label="Add to cart"
           className="relative w-16 h-16 btn-glow-orange text-white rounded-full flex items-center justify-center flex-shrink-0 active:scale-95 transition-transform">
           <ShoppingCart className="w-7 h-7" />
@@ -309,6 +314,7 @@ export default function FoodDetail() {
             <Plus className="w-3.5 h-3.5" strokeWidth={3} />
           </span>
         </button>
+        )}
       </div>
       )}
     </div>

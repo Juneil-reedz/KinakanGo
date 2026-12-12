@@ -98,6 +98,7 @@ export default function RiderDelivery() {
   const [loading,       setLoading]       = useState(true);
   const [step,          setStep]          = useState('heading_to_restaurant');
   const [riderPos,      setRiderPos]      = useState(null);   // {lat,lng} — live from device GPS
+  const [gpsError,      setGpsError]      = useState('');
   const [restaurantPos, setRestPos]       = useState(null);
   const [customerPos,   setCustPos]       = useState(null);
   const [delivering,    setDelivering]    = useState(false);
@@ -140,15 +141,18 @@ export default function RiderDelivery() {
   };
 
   useEffect(() => {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) { setGpsError('This device has no GPS. The customer will not see you on the map.'); return; }
     watchIdRef.current = navigator.geolocation.watchPosition(
       ({ coords }) => {
         const first = !fixRef.current;
         fixRef.current = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
         setRiderPos({ lat: coords.latitude, lng: coords.longitude });
+        setGpsError('');
         if (first) sendFix();
       },
-      () => {},
+      (err) => setGpsError(err?.code === 1
+        ? 'Location is blocked. Allow location for KinakanGo in your browser or phone settings so the customer can track you.'
+        : 'Can\'t get your location yet. Turn on GPS and stay where the sky is clear.'),
       { enableHighAccuracy: true, maximumAge: 5000 }
     );
     const t = setInterval(sendFix, 5000);
@@ -250,7 +254,7 @@ export default function RiderDelivery() {
       <div className={`glass rounded-xl px-4 py-2.5 flex items-center gap-2 ${riderPos ? 'glass-green' : ''}`}>
         <div className={`w-2 h-2 rounded-full flex-shrink-0 ${riderPos ? 'bg-forest-400 animate-pulse' : 'bg-forest-200/30'}`} />
         <p className={`text-xs font-medium ${riderPos ? 'text-forest-300' : 'text-forest-200/50'}`}>
-          {riderPos ? `GPS active — sharing your location with customer` : 'Waiting for GPS signal…'}
+          {riderPos ? `GPS active — sharing your location with customer` : (gpsError || 'Waiting for GPS signal…')}
         </p>
       </div>
 

@@ -474,7 +474,8 @@ async function listOrders(req, res) {
             u.name  AS customer_name,
             ru.name  AS rider_name,
             ru.phone AS rider_phone,
-            rv.food_rating, rv.restaurant_rating
+            rv.food_rating, rv.restaurant_rating,
+            (SELECT COALESCE(SUM(oi.quantity), 0)::int FROM order_items oi WHERE oi.order_id = o.id) AS item_count
      FROM orders o
      JOIN restaurants r ON o.restaurant_id = r.id
      JOIN users u ON o.customer_id = u.id
@@ -484,7 +485,10 @@ async function listOrders(req, res) {
     [...params, limit, offset]
   );
   rows.forEach(r => resolveImageUrls(req, r, ['restaurant_image']));
-  res.json({ data: rows, page, limit });
+  const { rows: countRows } = await pool.query(
+    `SELECT COUNT(*)::int AS total FROM orders o ${cond}`, params
+  );
+  res.json({ data: rows, total: countRows[0].total, page, limit });
 }
 
 // Only the order's customer, assigned rider, restaurant owner, or an admin may view it.

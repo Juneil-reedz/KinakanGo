@@ -4,6 +4,7 @@
 // Nominatim's rules: at most one request a second, and a User-Agent that names
 // the app. An address it can't find is remembered for a day, then tried again.
 const pool = require('../config/db');
+const { BONGAO_BARANGAYS, mentionsBongao } = require('../utils/serviceArea');
 
 const URL_BASE = process.env.GEOCODER_URL || 'https://nominatim.openstreetmap.org/search';
 const COUNTRY = process.env.GEOCODER_COUNTRY ?? 'ph';
@@ -41,8 +42,38 @@ async function lookup(address) {
   return data.length ? { lat: Number(data[0].lat), lng: Number(data[0].lon) } : null;
 }
 
+// OpenStreetMap rarely knows Bongao's street names, so when the full address
+// can't be found, try its barangay, then the town itself. Each try is cached.
+const flat = (s) => String(s || '').toLowerCase().replace(/[^a-z]+/g, '');
+function fallbacks(address) {
+  if (!mentionsBongao(address)) return [];
+  const text = flat(address);
+  const tries = [];
+  // A street can share a barangay's name ("Lamion Street, Barangay Simandagit"),
+  // so take the barangay written last, which is the usual order
+  const barangay = BONGAO_BARANGAYS
+    .filter(b => flat(b) !== 'bongaopoblacion')
+    .map(b => ({ b, at: text.lastIndexOf(flat(b)) }))
+    .filter(x => x.at >= 0)
+    .sort((x, y) => y.at - x.at)[0]?.b;
+  if (barangay) tries.push(`${barangay}, Bongao, Tawi-Tawi`);
+  else if (text.includes('poblacion')) tries.push('Bongao Poblacion, Bongao, Tawi-Tawi');
+  tries.push('Bongao, Tawi-Tawi');
+  return tries;
+}
+
 // { lat, lng } for an address, or null when it can't be placed on the map
 async function geocode(address) {
+  const loc = await geocodeOne(address);
+  if (loc) return loc;
+  for (const q of fallbacks(address)) {
+    const found = await geocodeOne(q);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function geocodeOne(address) {
   const key = keyOf(address);
   if (!key) return null;
   await ready;

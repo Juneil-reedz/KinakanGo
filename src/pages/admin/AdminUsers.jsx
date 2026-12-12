@@ -24,7 +24,7 @@ export default function AdminUsers() {
       try {
         setLoading(true);
         const res = await adminApi.users.list({ role: "customer" });
-        setUsers(res.data || res || []);
+        setUsers((res.data || res || []).map(u => ({ ...u, status: u.status || (u.is_active === false ? "banned" : "active") })));
       } catch {
         addNotification("Failed to load users", "error");
       } finally {

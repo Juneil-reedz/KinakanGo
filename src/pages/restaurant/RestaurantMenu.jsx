@@ -51,10 +51,15 @@ export default function RestaurantMenu() {
     if (saved) setCustomCats(JSON.parse(saved));
   }, [restaurantId]);
 
-  const allCategories = [
-    ...DEFAULT_CATEGORIES,
-    ...customCats,
-  ];
+  // The restaurant's own categories: the ones its food already uses, then any it added
+  const usedCategories = [];
+  items.forEach(i => {
+    const name = i.category_name || i.category;
+    if (name && !usedCategories.some(c => c.id === name.toLowerCase())) usedCategories.push({ id: name.toLowerCase(), name });
+  });
+  const ownCategories = [...usedCategories, ...customCats.filter(c => !usedCategories.some(u => u.id === c.id))];
+  // The add/edit form also offers the common ones as suggestions
+  const allCategories = [...ownCategories, ...DEFAULT_CATEGORIES.filter(d => !ownCategories.some(c => c.id === d.id))];
 
   const addCategory = () => {
     const trimmed = newCatName.trim();
@@ -97,7 +102,7 @@ export default function RestaurantMenu() {
     return matchCat && matchQ;
   });
 
-  const openAdd  = () => { setForm(EMPTY_FORM); setEditItem(null); setModal('add'); };
+  const openAdd  = () => { setForm({ ...EMPTY_FORM, category: allCategories[0]?.id || EMPTY_FORM.category }); setEditItem(null); setModal('add'); };
   const openEdit = (item) => {
     setEditItem(item);
     setForm({
@@ -189,7 +194,7 @@ export default function RestaurantMenu() {
             placeholder="Search menu items…" className="w-full input-glass pl-9 py-2.5 text-sm" />
         </div>
         <div className="flex flex-wrap gap-2 items-center">
-          {[{ id:'all', name:'All' }, ...allCategories].map(c => (
+          {[{ id:'all', name:'All' }, ...(ownCategories.length ? ownCategories : allCategories)].map(c => (
             <button key={c.id} onClick={() => setCat(c.id)}
               className={`px-3 py-1.5 rounded-xl text-sm font-medium transition-all
                 ${cat === c.id ? 'btn-glow-orange text-white' : 'glass text-forest-200/60 hover:text-forest-100'}`}>

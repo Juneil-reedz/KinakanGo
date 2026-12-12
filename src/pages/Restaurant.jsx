@@ -37,6 +37,7 @@ export default function Restaurant() {
 
   // "+" adds one to the cart and stays here
   const addItem = (item) => {
+    if (item.is_available === false) { addNotification(`${item.name} is sold out right now`, 'error'); return; }
     const added = addToCart(
       { id: item.id, name: item.name, price: Number(item.price), image: item.image_url, quantity: 1 },
       { id: restaurant.id, name: restaurant.name }
@@ -156,7 +157,7 @@ export default function Restaurant() {
               <div key={item.id} role="button" tabIndex={0}
                 onClick={() => openFood(item, items)}
                 onKeyDown={e => { if (e.key === 'Enter') openFood(item, items); }}
-                className="food-card relative flex-shrink-0 w-[10.5rem] snap-start cursor-pointer animate-fade-up text-center px-3 pb-4 pt-[4.6rem]"
+                className={`food-card relative flex-shrink-0 w-[10.5rem] snap-start cursor-pointer animate-fade-up text-center px-3 pb-4 pt-[4.6rem] ${item.is_available === false ? 'opacity-60' : ''}`}
                 style={{ animationDelay: `${idx * 50}ms` }}>
                 <div className="food-card-photo" style={{ viewTransitionName: `food-${item.id}` }}>
                   {item.image_url
@@ -174,11 +175,15 @@ export default function Restaurant() {
                 </p>
                 <div className="flex items-center justify-center gap-2 mt-2">
                   <p className="text-white font-heading font-extrabold text-xl"><span className="text-ember-500 text-sm mr-0.5">₱</span>{Number(item.price).toFixed(2)}</p>
-                  <button onClick={e => { e.stopPropagation(); addItem(item); }}
-                    aria-label={`Add ${item.name} to cart`}
-                    className="w-7 h-7 btn-glow-orange rounded-full flex items-center justify-center flex-shrink-0">
-                    {justAdded === item.id ? <Check className="w-3.5 h-3.5 text-white" /> : <Plus className="w-3.5 h-3.5 text-white" />}
-                  </button>
+                  {item.is_available === false ? (
+                    <span className="text-[11px] font-semibold text-red-300 bg-red-500/15 border border-red-500/30 rounded-full px-2 py-0.5 flex-shrink-0">Sold out</span>
+                  ) : (
+                    <button onClick={e => { e.stopPropagation(); addItem(item); }}
+                      aria-label={`Add ${item.name} to cart`}
+                      className="w-7 h-7 btn-glow-orange rounded-full flex items-center justify-center flex-shrink-0">
+                      {justAdded === item.id ? <Check className="w-3.5 h-3.5 text-white" /> : <Plus className="w-3.5 h-3.5 text-white" />}
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
