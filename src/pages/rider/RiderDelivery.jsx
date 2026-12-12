@@ -6,68 +6,21 @@ import { MapContainer, TileLayer, Marker, Polyline, useMap } from 'react-leaflet
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { fileToImage } from '../../utils/image';
+import { TILE_URL, TILE_ATTRIBUTION, km, fmtKm, fmtMin, pin, PIN_COLORS } from '../../utils/trackingMap';
 import {
   Store, MapPin, Phone, Navigation, ArrowLeft,
   CheckCircle2, Package, ChevronRight, AlertTriangle, Loader2,
   Upload, Image as ImageIcon,
 } from 'lucide-react';
 
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
-  iconUrl:       'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
-  shadowUrl:     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-});
-
-const ROUTE_COLOR = '#e11d48';
-
-const mapIcon = (label, emoji, color = ROUTE_COLOR, pulse = false) => L.divIcon({
-  html: `<div style="display:flex;align-items:center;gap:8px;">
-    <div style="position:relative;width:36px;height:36px;flex-shrink:0;">
-      ${pulse ? `<div style="position:absolute;inset:-8px;border-radius:50%;background:${color}33;animation:dp 1.6s infinite;"></div>` : ''}
-      <div style="position:relative;width:36px;height:36px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 2px 12px ${color}77;display:flex;align-items:center;justify-content:center;font-size:19px;z-index:1;">${emoji}</div>
-      <style>@keyframes dp{0%,100%{transform:scale(1);opacity:.6}50%{transform:scale(2.2);opacity:.1}}</style>
-    </div>
-    <div style="background:white;border-radius:20px;padding:5px 12px;white-space:nowrap;font-size:12px;font-weight:700;color:#111827;box-shadow:0 2px 10px rgba(0,0,0,.18);">${label}</div>
-  </div>`,
-  className: '', iconSize: [0, 0], iconAnchor: [18, 18],
-});
-
 function FitBounds({ points }) {
   const map = useMap();
+  const key = points.map(p => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join('|');
   useEffect(() => {
-    if (points.length > 1) {
-      map.fitBounds(L.latLngBounds(points.map(p => [p.lat, p.lng])), { padding: [55, 55], maxZoom: 17 });
-    } else if (points.length === 1) {
-      map.setView([points[0].lat, points[0].lng], 15);
-    }
-  }, [points, map]);
+    if (points.length > 1) map.fitBounds(L.latLngBounds(points.map(p => [p.lat, p.lng])), { padding: [60, 60], maxZoom: 16 });
+    else if (points.length === 1) map.setView([points[0].lat, points[0].lng], 15);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
-}
-
-function AnimatedRiderRoute({ from, to, label = 'You' }) {
-  const [pts, setPts] = useState([[from.lat, from.lng], [to.lat, to.lng]]);
-
-  useEffect(() => {
-    if (!from || !to) return;
-    fetch(`https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`)
-      .then(r => r.json())
-      .then(d => {
-        if (d.routes?.[0]) {
-          setPts(d.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]));
-        } else {
-          setPts([[from.lat, from.lng], [to.lat, to.lng]]);
-        }
-      })
-      .catch(() => setPts([[from.lat, from.lng], [to.lat, to.lng]]));
-  }, [from?.lat, from?.lng, to?.lat, to?.lng]);
-
-  return (
-    <>
-      <Polyline positions={pts} pathOptions={{ color: ROUTE_COLOR, weight: 4, opacity: 0.85, lineCap: 'round', lineJoin: 'round' }} />
-      <Marker position={[from.lat, from.lng]} icon={mapIcon(label, '🏍️', '#f59e0b', true)} />
-    </>
-  );
 }
 
 // Geocode a text address → {lat, lng} using free OpenStreetMap Nominatim
@@ -159,6 +112,18 @@ export default function RiderDelivery() {
     return () => { navigator.geolocation.clearWatch(watchIdRef.current); clearInterval(t); };
   }, []);
 
+  // Places, distance and ETA from the Tracking Engine, also when this phone
+  // has no GPS fix yet (same feed the customer's map reads)
+  useEffect(() => {
+    let live = true;
+    const pull = () => riderRequest(`/tracking/orders/${orderId}`)
+      .then(t => { if (live && t) setTrk(t); })
+      .catch(() => {});
+    pull();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 5000);
+    return () => { live = false; clearInterval(t); };
+  }, [orderId]);
+
   // ── Deliver action ─────────────────────────────────────────────────────────
   const markDelivered = async () => {
     if (!deliveryProof) {
@@ -222,12 +187,33 @@ export default function RiderDelivery() {
   const isDone     = step === 'delivered';
   const atRest     = step === 'heading_to_restaurant';
 
-  // Map markers to show
-  const destinationPos = atRest ? restaurantPos : customerPos;
-  const activeMarkers = [riderPos, destinationPos].filter(Boolean);
-  const mapCenter     = riderPos || restaurantPos || customerPos
-    ? (riderPos || restaurantPos || customerPos)
-    : { lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] };
+  // The map: the same pins, line and distance text the customer sees.
+  // The Tracking Engine's places win over the browser's own address lookup,
+  // and the phone's GPS wins over the last position the server saved.
+  const restPt  = trk?.restaurant ? { lat: Number(trk.restaurant.lat), lng: Number(trk.restaurant.lng) } : restaurantPos;
+  const homePt  = trk?.customer ? { lat: Number(trk.customer.lat), lng: Number(trk.customer.lng) } : customerPos;
+  const riderPt = riderPos || (trk?.rider ? { lat: Number(trk.rider.lat), lng: Number(trk.rider.lng) } : null);
+  const restName = order?.restaurant_name?.split(' ').slice(0, 2).join(' ') || 'Restaurant';
+  const engineKm = trk?.distance_m != null ? trk.distance_m / 1000 : null;
+  const withTime = (text, min) => (min ? `${text} · about ${fmtMin(min)}` : text);
+  let mapPoints = [], mapLine = null, distLabel = null;
+  if (atRest) {
+    mapPoints = [riderPt && { ...riderPt, kind: 'rider' }, restPt && { ...restPt, kind: 'rest' }, homePt && { ...homePt, kind: 'home', faint: true }].filter(Boolean);
+    if (riderPt && restPt) {
+      mapLine = [riderPt, restPt];
+      distLabel = withTime(`${restName} is ${fmtKm(engineKm ?? km(riderPt, restPt))} away`, trk?.eta_minutes);
+    } else if (restPt) distLabel = 'Waiting for your location…';
+  } else if (!isDone) {
+    mapPoints = [riderPt && { ...riderPt, kind: 'rider' }, homePt && { ...homePt, kind: 'home' }].filter(Boolean);
+    if (riderPt && homePt) {
+      mapLine = [riderPt, homePt];
+      distLabel = trk?.arriving ? 'You’re almost there'
+        : withTime(`Customer is ${fmtKm(engineKm ?? km(riderPt, homePt))} away`, trk?.eta_minutes);
+    } else if (homePt) distLabel = 'Waiting for your location…';
+  }
+  const mapTrail = trk?.trail?.length > 1 ? trk.trail : null;
+  const mapCenter = riderPt || restPt || homePt || { lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] };
+  const darkTiles = !document.documentElement.classList.contains('light-nav');
 
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center">
@@ -355,39 +341,34 @@ export default function RiderDelivery() {
             ? <span className="flex items-center gap-1.5 text-xs text-forest-300"><span className="w-2 h-2 rounded-full bg-forest-400 animate-pulse" />Live GPS</span>
             : <span className="text-forest-200/40 text-xs flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Getting GPS…</span>}
         </div>
-        <div style={{ height: 360 }}>
+        <div className="trk-map relative" style={{ height: 360 }}>
           <MapContainer
             center={[mapCenter.lat, mapCenter.lng]}
-            zoom={15}
-            maxZoom={20}
+            zoom={14}
             style={{ height: '100%', width: '100%' }}
             scrollWheelZoom
-            zoomControl>
-            <TileLayer
-              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-              maxZoom={20}
-              maxNativeZoom={19}
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            />
-            <FitBounds points={activeMarkers} />
-
-            {/* Route line */}
-            {riderPos && destinationPos && (
-              <AnimatedRiderRoute from={riderPos} to={destinationPos} label="You" />
-            )}
-
-            {/* Markers */}
-            {riderPos && !destinationPos && (
-              <Marker position={[riderPos.lat, riderPos.lng]} icon={mapIcon('You', '🏍️', '#f59e0b', true)} />
-            )}
-            {atRest && restaurantPos && (
-              <Marker position={[restaurantPos.lat, restaurantPos.lng]}
-                icon={mapIcon(order?.restaurant_name ? order.restaurant_name.split(' ').slice(0,2).join(' ') : 'Restaurant', '🍽️', '#ef4444')} />
-            )}
-            {!atRest && customerPos && (
-              <Marker position={[customerPos.lat, customerPos.lng]} icon={mapIcon('Customer Home', '🏠', '#10b981')} />
-            )}
+            zoomControl={false}>
+            <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} maxZoom={19}
+              className={darkTiles ? 'trk-tiles-dark' : ''} />
+            <FitBounds points={mapPoints} />
+            {mapTrail && <Polyline positions={mapTrail.map(p => [p.lat, p.lng])}
+              pathOptions={{ color: PIN_COLORS.rider, weight: 4, opacity: 0.55, lineCap: 'round', lineJoin: 'round' }} />}
+            {mapLine && <Polyline positions={mapLine.map(p => [p.lat, p.lng])}
+              pathOptions={{ color: darkTiles ? '#fba94c' : '#2a211b', weight: 3, dashArray: '2 9', lineCap: 'round' }} />}
+            {mapPoints.map(p => (
+              <Marker key={p.kind} position={[p.lat, p.lng]} opacity={p.faint ? 0.55 : 1}
+                icon={p.kind === 'rider' ? pin('rider', PIN_COLORS.rider, 'You', true)
+                  : p.kind === 'rest' ? pin('rest', PIN_COLORS.rest, restName)
+                  : pin('home', PIN_COLORS.home, 'Customer')} />
+            ))}
           </MapContainer>
+          {distLabel && (
+            <div className="absolute left-4 right-4 bottom-4 z-[500] trk-chip flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-ember-400 flex-shrink-0" />
+              <span className="text-xs font-semibold truncate">{distLabel}</span>
+              {riderPt && <span className="ml-auto flex items-center gap-1 text-[11px] text-rose-400 flex-shrink-0"><span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />Live</span>}
+            </div>
+          )}
         </div>
       </div>
 
