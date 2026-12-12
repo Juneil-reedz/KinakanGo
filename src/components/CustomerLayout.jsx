@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, Suspense } from 'react';
 import { useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -276,7 +276,7 @@ export default function CustomerLayout() {
 
         {/* Page content */}
         <div className="flex-1 overflow-y-auto scrollbar-hide p-4 md:p-6">
-          <div key={location.pathname} className="page-enter"><Outlet /></div>
+          <div key={location.pathname} className="page-enter"><Suspense fallback={<div className="min-h-[60vh]" />}><Outlet /></Suspense></div>
         </div>
       </main>
 

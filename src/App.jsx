@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
@@ -13,64 +13,70 @@ import { useRestaurant } from './context/RestaurantContext';
 import { useRider } from './context/RiderContext';
 import { useAdmin } from './context/AdminContext';
 import CustomerLayout from './components/CustomerLayout';
-import RestaurantLayout from './components/RestaurantLayout';
-import RiderLayout from './components/RiderLayout';
-import AdminLayout from './components/AdminLayout';
 import Splash from './components/Splash';
-import Home from './pages/Home';
-import FoodDetail from './pages/FoodDetail';
-import Restaurants from './pages/Restaurants';
-import Restaurant from './pages/Restaurant';
-import Cart from './pages/Cart';
-import Checkout from './pages/Checkout';
-import OrderConfirmation from './pages/OrderConfirmation';
-import OrderReceipt from './pages/OrderReceipt';
-import OrderTracking from './pages/OrderTracking';
-import Profile from './pages/Profile';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import ForgotPassword from './pages/ForgotPassword';
-import ResetPassword from './pages/ResetPassword';
-import Welcome from './pages/Welcome';
-import Legal from './pages/Legal';
-import Favorites from './pages/Favorites';
-import Addresses from './pages/Addresses';
-import Messages from './pages/Messages';
-import Settings from './pages/Settings';
-import ChangePassword from './pages/ChangePassword';
-import NotFound from './pages/NotFound';
-import Notifications from './pages/Notifications';
 import { NotificationFeedProvider } from './context/NotificationFeed';
 import { request } from './services/api';
 import { restaurantRequest } from './context/RestaurantContext';
 import { riderRequest } from './context/RiderContext';
-import CustomerService from './pages/CustomerService';
-import AccountUpgrade from './pages/AccountUpgrade';
-import RestaurantOwnerApplication from './pages/RestaurantOwnerApplication';
-import RiderApplication from './pages/RiderApplication';
-import RestaurantLogin from './pages/restaurant/RestaurantLogin';
-import RestaurantDashboard from './pages/restaurant/RestaurantDashboard';
-import RestaurantOrders from './pages/restaurant/RestaurantOrders';
-import RestaurantMessages from './pages/restaurant/RestaurantMessages';
-import RestaurantMenu from './pages/restaurant/RestaurantMenu';
-import RestaurantReports from './pages/restaurant/RestaurantReports';
-import RestaurantIssues from './pages/restaurant/RestaurantIssues';
-import RestaurantSettings from './pages/restaurant/RestaurantSettings';
-import RiderLogin from './pages/rider/RiderLogin';
-import RiderDashboard from './pages/rider/RiderDashboard';
-import RiderDelivery from './pages/rider/RiderDelivery';
-import RiderEarnings from './pages/rider/RiderEarnings';
-import RiderHistory from './pages/rider/RiderHistory';
-import RestaurantRiderPay from './pages/restaurant/RestaurantRiderPay';
-import AdminRiderPay from './pages/admin/AdminRiderPay';
-import AdminLogin from './pages/admin/AdminLogin';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import AdminUsers from './pages/admin/AdminUsers';
-import AdminRestaurants from './pages/admin/AdminRestaurants';
-import AdminRiders from './pages/admin/AdminRiders';
-import AdminIssues from './pages/admin/AdminIssues';
-import AdminPromos from './pages/admin/AdminPromos';
-import AdminApplications from './pages/admin/AdminApplications';
+
+// Pages load on demand so the first visit downloads only what it shows;
+// the restaurant, rider and admin portals never load for customers.
+const RestaurantLayout = lazy(() => import('./components/RestaurantLayout'));
+const RiderLayout = lazy(() => import('./components/RiderLayout'));
+const AdminLayout = lazy(() => import('./components/AdminLayout'));
+const Home = lazy(() => import('./pages/Home'));
+const FoodDetail = lazy(() => import('./pages/FoodDetail'));
+const Restaurants = lazy(() => import('./pages/Restaurants'));
+const Restaurant = lazy(() => import('./pages/Restaurant'));
+const Cart = lazy(() => import('./pages/Cart'));
+const Checkout = lazy(() => import('./pages/Checkout'));
+const OrderConfirmation = lazy(() => import('./pages/OrderConfirmation'));
+const OrderReceipt = lazy(() => import('./pages/OrderReceipt'));
+const OrderTracking = lazy(() => import('./pages/OrderTracking'));
+const Profile = lazy(() => import('./pages/Profile'));
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const Welcome = lazy(() => import('./pages/Welcome'));
+const Legal = lazy(() => import('./pages/Legal'));
+const Favorites = lazy(() => import('./pages/Favorites'));
+const Addresses = lazy(() => import('./pages/Addresses'));
+const Messages = lazy(() => import('./pages/Messages'));
+const Settings = lazy(() => import('./pages/Settings'));
+const ChangePassword = lazy(() => import('./pages/ChangePassword'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const CustomerService = lazy(() => import('./pages/CustomerService'));
+const AccountUpgrade = lazy(() => import('./pages/AccountUpgrade'));
+const RestaurantOwnerApplication = lazy(() => import('./pages/RestaurantOwnerApplication'));
+const RiderApplication = lazy(() => import('./pages/RiderApplication'));
+const RestaurantLogin = lazy(() => import('./pages/restaurant/RestaurantLogin'));
+const RestaurantDashboard = lazy(() => import('./pages/restaurant/RestaurantDashboard'));
+const RestaurantOrders = lazy(() => import('./pages/restaurant/RestaurantOrders'));
+const RestaurantMessages = lazy(() => import('./pages/restaurant/RestaurantMessages'));
+const RestaurantMenu = lazy(() => import('./pages/restaurant/RestaurantMenu'));
+const RestaurantReports = lazy(() => import('./pages/restaurant/RestaurantReports'));
+const RestaurantIssues = lazy(() => import('./pages/restaurant/RestaurantIssues'));
+const RestaurantSettings = lazy(() => import('./pages/restaurant/RestaurantSettings'));
+const RiderLogin = lazy(() => import('./pages/rider/RiderLogin'));
+const RiderDashboard = lazy(() => import('./pages/rider/RiderDashboard'));
+const RiderDelivery = lazy(() => import('./pages/rider/RiderDelivery'));
+const RiderEarnings = lazy(() => import('./pages/rider/RiderEarnings'));
+const RiderHistory = lazy(() => import('./pages/rider/RiderHistory'));
+const RestaurantRiderPay = lazy(() => import('./pages/restaurant/RestaurantRiderPay'));
+const AdminRiderPay = lazy(() => import('./pages/admin/AdminRiderPay'));
+const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
+const AdminRestaurants = lazy(() => import('./pages/admin/AdminRestaurants'));
+const AdminRiders = lazy(() => import('./pages/admin/AdminRiders'));
+const AdminIssues = lazy(() => import('./pages/admin/AdminIssues'));
+const AdminPromos = lazy(() => import('./pages/admin/AdminPromos'));
+const AdminApplications = lazy(() => import('./pages/admin/AdminApplications'));
+
+// Shown while a page's code downloads
+const PageFallback = () => <div className="min-h-screen" />;
 
 function RequireCustomer({ children }) {
   const { isAuthenticated, loading } = useAuth();
@@ -165,6 +171,7 @@ function App() {
                 <Router basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
                   <Splash />
                   <PushNavigator />
+                  <Suspense fallback={<PageFallback />}>
                   <Routes>
                   {/* Welcome Route */}
                   <Route path="/welcome" element={<Welcome />} />
@@ -216,6 +223,7 @@ function App() {
                     element={
                       <OwnerFeed>
                       <RestaurantLayout>
+                        <Suspense fallback={<PageFallback />}>
                         <Routes>
                           <Route path="notifications" element={<Notifications />} />
                           <Route path="dashboard" element={<RestaurantDashboard />} />
@@ -229,6 +237,7 @@ function App() {
                           <Route index element={<Navigate to="dashboard" replace />} />
                           <Route path="*" element={<NotFound homePath="/owner/dashboard" homeLabel="Dashboard" />} />
                         </Routes>
+                        </Suspense>
                       </RestaurantLayout>
                       </OwnerFeed>
                     }
@@ -241,6 +250,7 @@ function App() {
                     element={
                       <RiderFeed>
                       <RiderLayout>
+                        <Suspense fallback={<PageFallback />}>
                         <Routes>
                           <Route path="notifications" element={<Notifications />} />
                           <Route path="dashboard" element={<RiderDashboard />} />
@@ -250,6 +260,7 @@ function App() {
                           <Route index element={<Navigate to="dashboard" replace />} />
                           <Route path="*" element={<NotFound homePath="/rider/dashboard" homeLabel="Dashboard" />} />
                         </Routes>
+                        </Suspense>
                       </RiderLayout>
                       </RiderFeed>
                     }
@@ -261,6 +272,7 @@ function App() {
                     path="/admin/*"
                     element={
                       <AdminLayout>
+                        <Suspense fallback={<PageFallback />}>
                         <Routes>
                           <Route path="dashboard" element={<AdminDashboard />} />
                           <Route path="users" element={<AdminUsers />} />
@@ -273,10 +285,12 @@ function App() {
                           <Route index element={<Navigate to="dashboard" replace />} />
                           <Route path="*" element={<NotFound homePath="/admin/dashboard" homeLabel="Dashboard" />} />
                         </Routes>
+                        </Suspense>
                       </AdminLayout>
                     }
                   />
                 </Routes>
+                  </Suspense>
               </Router>
               </AdminProvider>
             </RiderProvider>
