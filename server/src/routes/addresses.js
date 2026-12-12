@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const pool   = require('../config/db');
 const { authenticate } = require('../middleware/auth');
+const { outsideBongao } = require('../utils/serviceArea');
 
 // Saved delivery addresses for the signed-in user. Exactly one address is the
 // default whenever the user has any.
@@ -58,6 +59,8 @@ router.post('/', async (req, res) => {
   const b = req.body || {};
   const address = clean(b.address, 500);
   if (!address) return res.status(400).json({ error: 'Street address is required' });
+  const outside = outsideBongao({ address, city: clean(b.city, 120), province: clean(b.province, 120) });
+  if (outside) return res.status(400).json({ error: outside, code: 'OUTSIDE_SERVICE_AREA' });
 
   const data = await inTransaction(async (client) => {
     const { rows } = await client.query(
@@ -75,6 +78,20 @@ router.patch('/:id', async (req, res) => {
   const id = parseInt(req.params.id);
   const b = req.body || {};
   if ('address' in b && !clean(b.address, 500)) return res.status(400).json({ error: 'Street address is required' });
+
+  // Only a change to where the address is gets checked, so an older saved
+  // address can still be renamed or made the default
+  const { rows: [current] } = await pool.query(
+    'SELECT address, city, province FROM customer_addresses WHERE id = $1 AND user_id = $2', [id, req.user.id]);
+  if (!current) return res.status(404).json({ error: 'Address not found' });
+  const next = {
+    address:  'address'  in b ? clean(b.address, 500)  : current.address,
+    city:     'city'     in b ? clean(b.city, 120)     : current.city,
+    province: 'province' in b ? clean(b.province, 120) : current.province,
+  };
+  const moved = ['address', 'city', 'province'].some(k => (next[k] || '') !== (current[k] || ''));
+  const outside = moved && outsideBongao(next);
+  if (outside) return res.status(400).json({ error: outside, code: 'OUTSIDE_SERVICE_AREA' });
 
   const data = await inTransaction(async (client) => {
     const { rowCount } = await client.query(

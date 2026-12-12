@@ -8,6 +8,7 @@ import { User, Mail, Phone, MapPin, Banknote, ArrowLeft, ShoppingCart, ChevronRi
 import useGoBack from '../hooks/useGoBack';
 import useCartTotals from '../hooks/useCartTotals';
 import { fileToImage } from '../utils/image';
+import { outsideBongao } from '../utils/serviceArea';
 
 function pickImage(onPick) {
   const input = document.createElement('input');
@@ -91,12 +92,16 @@ export default function Checkout() {
     if (!form.phone.trim())     e.phone = 'Required';
     if (!form.address.trim())   e.address = 'Required';
     if (!form.city.trim())      e.city = 'Required';
+    // Deliveries only within the Municipality of Bongao
+    const outside = !e.address && !e.city && outsideBongao({ address: form.address, city: form.city });
+    if (outside) e.city = outside;
     if (form.paymentMethod === 'gcash' && amountDue > 0 && !form.proofImage) e.proofImage = 'Please upload your GCash payment proof';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
   const orderItems = () => cartItems.map(i => ({ menuItemId: i.id, quantity: i.quantity }));
+  const deliveryAddress = () => `${form.address}${form.apartmentUnit ? ', ' + form.apartmentUnit : ''}, ${form.city} ${form.zipCode}`;
 
   // Order approval: a code is emailed to the account holder before the order is placed
   const [verify, setVerify] = useState(null); // { sentTo } while the code dialog is open
@@ -118,13 +123,14 @@ export default function Checkout() {
     setSlow(false);
     const slowTimer = setTimeout(() => setSlow(true), 5000);
     try {
-      const res = await ordersApi.requestCode({ restaurantId, items: orderItems() });
+      const res = await ordersApi.requestCode({ restaurantId, items: orderItems(), deliveryAddress: deliveryAddress(), deliveryCity: form.city });
       setVerify({ sentTo: res.sentTo });
       setCode('');
       setResendIn(res.resendAfter || 60);
       return true;
     } catch (err) {
       const msg = err?.data?.error || 'Could not send the verification code. Please try again.';
+      if (err?.data?.code === 'OUTSIDE_SERVICE_AREA') setErrors(er => ({ ...er, city: msg }));
       if (err?.data?.retryAfter) {
         // A code was sent moments ago — reopen the dialog to enter it
         setVerify(v => v || { sentTo: 'your email' });
@@ -145,7 +151,8 @@ export default function Checkout() {
       const orderData = {
         restaurantId,
         items: orderItems(),
-        deliveryAddress: `${form.address}${form.apartmentUnit ? ', ' + form.apartmentUnit : ''}, ${form.city} ${form.zipCode}`,
+        deliveryAddress: deliveryAddress(),
+        deliveryCity: form.city,
         specialInstructions: form.deliveryInstructions || null,
         paymentMethod: form.paymentMethod,
         promoCode: promoCode && !promoError ? promoCode : null,
@@ -166,6 +173,7 @@ export default function Checkout() {
         if (kind !== 'INVALID_CODE') setResendIn(0); // let them request a new code right away
       } else {
         setVerify(null);
+        if (kind === 'OUTSIDE_SERVICE_AREA') setErrors(er => ({ ...er, city: err.data.error }));
         // Say why (restaurant closed, food sold out, minimum not met, promo ran out…)
         addNotification(err?.data?.error || err?.message || 'Failed to place order. Please try again.', 'error');
       }
@@ -287,6 +295,7 @@ export default function Checkout() {
                     <input type="text" value={form.address} onChange={set('address')} className={`${fieldCls('address')} pl-10`} />
                   </div>
                   {errors.address && <p className="text-red-400 text-xs mt-1">{errors.address}</p>}
+                  <p className="text-forest-200/50 text-xs mt-1">We deliver within the Municipality of Bongao, Tawi-Tawi only.</p>
                 </div>
                 <div>
                   <label className="block text-forest-200/60 text-xs mb-1">Apt / Unit (optional)</label>

@@ -3,10 +3,11 @@ import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import { MapPin, Plus, Trash2, Check, Edit2, Home, Briefcase, X } from 'lucide-react';
 import { useDialog } from '../context/DialogContext';
+import { outsideBongao } from '../utils/serviceArea';
 
 const LABEL_ICONS = { Home, Work: Briefcase, Other: MapPin };
 
-const EMPTY_FORM = { label: 'Home', address: '', city: '', province: '', zip: '', notes: '', isDefault: false };
+const EMPTY_FORM = { label: 'Home', address: '', city: 'Bongao', province: 'Tawi-Tawi', zip: '7500', notes: '', isDefault: false };
 
 export default function Addresses() {
   const { user, addAddress, updateAddress, deleteAddress } = useAuth();
@@ -28,6 +29,11 @@ export default function Addresses() {
 
   const handleSave = async () => {
     if (!form.address.trim()) { addNotification('Street address is required', 'error'); return; }
+    // Deliveries only within Bongao. An older address is checked only when its location changes (same as the server).
+    const before = editing !== null ? addresses.find(a => a.id === editing) : null;
+    const moved = !before || ['address', 'city', 'province'].some(k => (form[k] || '').trim() !== (before[k] || ''));
+    const outside = moved && outsideBongao(form);
+    if (outside) { addNotification(outside, 'error'); return; }
     setSaving(true);
     try {
       if (editing !== null) {
@@ -162,6 +168,7 @@ export default function Addresses() {
               <p className="text-forest-200/70 text-xs font-medium mb-1.5">Street Address</p>
               <input value={form.address} onChange={set('address')} placeholder="House no., Street, Barangay"
                 className="w-full input-glass px-3 py-2.5 text-sm" />
+              <p className="text-forest-200/50 text-xs mt-1">We deliver within the Municipality of Bongao, Tawi-Tawi only.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">

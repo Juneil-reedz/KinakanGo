@@ -9,6 +9,7 @@ const { enqueue } = require('../queue');
 const storeCredit = require('../utils/storeCredit');
 const { refundCancelledOrder } = require('../utils/cancelRefund');
 const { recordDelivery } = require('../utils/riderPay');
+const { outsideBongao } = require('../utils/serviceArea');
 
 // Who may set which order status (admins may set any)
 const RESTAURANT_STATUSES = ['accepted', 'preparing', 'ready', 'cancelled'];
@@ -132,10 +133,22 @@ const maskEmail = (email) => {
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// The delivery address of an order must be inside Bongao. The app sends the
+// city on its own (deliveryCity); an older app sends only the full address text.
+function orderOutsideBongao(body) {
+  const { deliveryAddress, deliveryCity } = body || {};
+  return outsideBongao({ address: deliveryAddress, city: typeof deliveryCity === 'string' ? deliveryCity : '' });
+}
+
 async function requestOrderCode(req, res) {
   const { restaurantId, items } = req.body;
   if (!restaurantId || !Array.isArray(items) || !items.length) {
     return res.status(400).json({ error: 'Your cart is empty' });
+  }
+  // Checked before a code is emailed, when the app sends the address
+  if (req.body.deliveryAddress) {
+    const outside = orderOutsideBongao(req.body);
+    if (outside) return res.status(400).json({ error: outside, code: 'OUTSIDE_SERVICE_AREA' });
   }
 
   const { rows: recent } = await pool.query(
@@ -252,6 +265,11 @@ async function placeOrder(req, res) {
   if (!Array.isArray(items) || !items.length) {
     return res.status(400).json({ error: 'Your cart is empty' });
   }
+  if (typeof deliveryAddress !== 'string' || !deliveryAddress.trim()) {
+    return res.status(400).json({ error: 'Please enter a delivery address' });
+  }
+  const outside = orderOutsideBongao(req.body);
+  if (outside) return res.status(400).json({ error: outside, code: 'OUTSIDE_SERVICE_AREA' });
   const seen = new Set();
   for (const i of items) {
     const q = Number(i?.quantity);
